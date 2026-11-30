@@ -144,7 +144,7 @@ Config naming: `rf_<tool>_<dataset>.toml` (`mm`=mappy_rs, `cl`=collinearity, `mg
 
 `tools/run.py <function> key=value ...` dispatches to `basecall` (`tools/basecall.py`, BLOW5 to FASTA via the dorado server) and `truncate_signal` (`tools/utils.py`).
 
-## Status and next steps (as of 2026-11-23)
+## Status and next steps (as of 2026-11-30)
 
 **GridION** (host GXB03789, user `grid`, repo `/home/grid/NASExperiments`, conda env `selectiveseq_v2`; 16 cores, 62 GB RAM, ~60 GB disk; sequencing positions X1–X5, normally X1). Basecall server: MinKNOW's dorado 7.13.6 at `ipc:///home/grid/.dorado/dorado-basecall-server.sock` (detected automatically).
 
@@ -157,5 +157,6 @@ Done:
 Next:
 0. **Live runs on the GridION**, done 2026-11-17 to 11-20 (checklist: `docs/gridion_run_sheet.md`): update and `check_tools.sh` (`runs/check_20261117_130108`), then on one flow cell (FBD09949, our own HXB2 test library, MinKNOW's live basecalling off) run 1 (30 min with bulk FAST5: no readfish, mm halves, 4 tools interleaved; the 4-tool part exposed the lag fixed in `9f370b1`) and run 2 (72 h, `mm,mg_query,mg_map,rh` interleaved with a control; a planned 1 h check was dropped). Results under "Enrichment of a live run" above.
 1. **Open analyses:** decision latency per tool (`seq_len` and chunks at decision); the 4.7–6.3 h MinKNOW output gap in run 2 (needs the X1 logs); run 1's bulk FAST5 in `~/git/ont_signal_viz` (its bulk layer and support for interleaved per-region TSVs are not written yet); rh with a lower `min_mapq` for enrichment. For the March metagraphRF setup, use mg_map with `min_exact_match = 0.3`.
-2. Further tools side by side (sp, rb, cl, cn; leave out sg) once the 4-tool runs look right; the full 8 tools need 16 threads, all of the GridION's cores.
+2. **Next live run, 2026-12-01** (run sheet section 6): `cn,sp,mg_map,mm` interleaved with a control, with the tool settings of Sayan's HXB2 sweep (`021ca7b`, tuned on run 2 control reads at 6000 samples). These live in `experiments/hxb2.env` (`MM_*`, `CL_K`, `MG_*`, `SP_*`, `RB_*`, `CN_*`; `experiments/zymo.env` keeps the previous values) and change the index k-mer sizes of cl, sp, mg, mm, rb and cn, so those indices are rebuilt (`build_experiment_indices` tasks 1-5,8); the collinearity index drops from 4.3 GB to ~260 MB. On `data/check/hxb2_6000.fastq` (dev server, `tmp/hxb2_sweep`), HXB2_IN kept of 1000 / other reads kept of 2000: mm 871/157, mg_query 872/157, mg_map 894/197, sp 823/161, cl 550/83, cn 776/135, rh 178/94 (unchanged); the calibration numbers above are for the previous settings. rh was not swept. Leave out sg; all 8 tools need 16 threads, all of the GridION's cores.
+   On the dev server ReadBouncer segfaults while `/tmp/InterleavedBloomFilterLog.txt` belongs to another user (it cannot open its log there).
 3. Open: Sigmoni on R10 (R9 binning model); review and merge of metagraphRF `ak/pymetagraph-only` (Andre syncs with Sayan; pymetagraph `align`/`map` is on metagraph master since #731); tune cumin (`cn`, 155/1000 kept, 1981/2000 ejected on the dev server at default settings); optional `scripts/cleanup_install.sh --caches` on the GridION.

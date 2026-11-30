@@ -1,5 +1,8 @@
 # GridION run sheet: HXB2 test library, first live runs
 
+Sections 1–4 are the 2026-11-17 runs (done; run 2 became the 72 h run). The next run, with the
+tuned tool settings, is section 6.
+
 Host GXB03789, user `grid`, repo `/home/grid/NASExperiments`, conda env `selectiveseq_v2`, position X1.
 HXB2 test library for us only, so all runs are live (readfish unblocks); no dry runs needed.
 MinKNOW's live basecalling is off in all runs: readfish basecalls its chunks itself through the
@@ -119,6 +122,40 @@ long run the inspector's `channel_survival` has been waiting for.
 - [ ] Check readfish once or twice a day (`tmux attach`; `tail` of the `*_batches.tsv`), and
   disk space.
 - [ ] After 72 h: stop readfish, end the run.
+
+## 6. 2026-12-01: tuned tools cn, sp, mg_map, mm + control
+
+Tool settings from Sayan's HXB2 sweep (`021ca7b`, `experiments/hxb2.env`): every tool keeps more
+targets at more other reads kept, and most indices use new k-mer sizes, so they are rebuilt. No
+code changes, so no `setup.sh`. Checked on the dev server: the indices build, the 4-tool config
+validates, and on `data/check/hxb2_6000.fastq` (HXB2_IN kept of 1000 / other reads kept of 2000):
+cn 776/135, sp 823/161, mg_map 894/197, mm 871/157 (before: cn 158/17, sp 679/110, mg_map
+653/110, mm 601/95).
+
+- [ ] Update, rebuild the changed indices (cl, sp, mg, mm, rb, cn; rh and sg unchanged), check:
+  ```bash
+  conda activate selectiveseq_v2 && cd /home/grid/NASExperiments
+  git pull
+  EXPERIMENT=$PWD/experiments/hxb2.env SITE=$PWD/sites/gridion.env \
+      scripts/task_runner.sh -t build_experiment_indices 1-5,8
+  scripts/check_tools.sh -t cn -t sp -t mg_map -t mm --sample data/check/hxb2.blow5
+  ```
+  The kept/ejected counts should be close to the numbers above (this sample is basecalled live,
+  so a few reads differ). The build overwrites `tmp/hxb2/<tool>`; the collinearity index shrinks
+  from 4.3 GB to ~260 MB.
+- [ ] Note the library load: volume, ng and fmol (run 2: 12 µl, 804 ng, ~700–870 fmol, which
+  saturated capture; ~200–300 fmol suggested, see CLAUDE.md).
+- [ ] Start the MinKNOW run: bulk off, pod5 on, live basecalling off, default pore scans. Check
+  the dorado server (section 1).
+- [ ] In `tmux`, once reads come in:
+  ```bash
+  scripts/run_gridion.sh -t cn,sp,mg_map,mm -d X1 -n hxb2_tuned_arms
+  ```
+  Regions are interleaved in this order: channel c goes to cn, sp, mg_map, mm, control for
+  (c − 1) mod 5 = 0…4. `run_info.txt` should show commit `9fdc527` or later.
+- [ ] Check as in run 2: `channels.toml` shows the five regions, `wait_s` in each
+  `*_batches.tsv` stays well below a second, the dorado server stays up.
+- [ ] Note every intervention (reloads, flushes, readfish restarts) with clock time.
 
 ## 5. Copy back to the dev server
 
