@@ -1,7 +1,7 @@
 # GridION run sheet: HXB2 test library, first live runs
 
-Sections 1–4 are the 2026-11-17 runs (done; run 2 became the 72 h run). The next run, with the
-tuned tool settings, is section 6.
+Sections 1–4 are the 2026-11-17 runs (done; run 2 became the 72 h run). The 2026-12-01 runs (two
+flow cells, tuned tool settings) are section 6.
 
 Host GXB03789, user `grid`, repo `/home/grid/NASExperiments`, conda env `selectiveseq_v2`, position X1.
 HXB2 test library for us only, so all runs are live (readfish unblocks); no dry runs needed.
@@ -123,16 +123,31 @@ long run the inspector's `channel_survival` has been waiting for.
   disk space.
 - [ ] After 72 h: stop readfish, end the run.
 
-## 6. 2026-12-01: tuned tools cn, sp, mg_map, mm + control
+## 6. 2026-12-01: tuned tools cn, sp, mg_map, mm + control, two flow cells
 
-Tool settings from Sayan's HXB2 sweep (`021ca7b`, `experiments/hxb2.env`): every tool keeps more
-targets at more other reads kept, and most indices use new k-mer sizes, so they are rebuilt. No
-code changes, so no `setup.sh`. Checked on the dev server: the indices build, the 4-tool config
-validates, and on `data/check/hxb2_6000.fastq` (HXB2_IN kept of 1000 / other reads kept of 2000):
-cn 776/135, sp 823/161, mg_map 894/197, mm 871/157 (before: cn 158/17, sp 679/110, mg_map
-653/110, mm 601/95).
+Two flow cells in parallel, both loaded with 200 fmol, both with cn, sp, mg_map, mm interleaved
+with a control (channel c goes to cn, sp, mg_map, mm, control for (c − 1) mod 5 = 0…4), one
+readfish per position:
+- **X1**: the HXB2 library, enrich HXB2_IN (`experiments/hxb2.env`).
+- **X2**: lambda phage DNA mixed with the Zymo mock community, **deplete lambda**
+  (`experiments/lambda.env` with the regions file `deplete_control`: any read that maps to the
+  lambda-only index is unblocked; unmapped reads get a second chunk, then are kept).
 
-- [ ] Update, rebuild the changed indices (cl, sp, mg, mm, rb, cn; rh and sg unchanged), check:
+Tool settings from Sayan's HXB2 sweep (`021ca7b`): every tool keeps more targets at more other
+reads kept, and most indices use new k-mer sizes, so they are rebuilt. No code changes, so no
+`setup.sh`. Checked on the dev server:
+- X1, on `data/check/hxb2_6000.fastq` (HXB2_IN kept of 1000 / other reads kept of 2000): cn
+  776/135, sp 823/161, mg_map 894/197, mm 871/157 (before: cn 158/17, sp 679/110, mg_map
+  653/110, mm 601/95).
+- X2, on simulated reads (1000 lambda, 2003 Zymo fragments, 6% errors) and the 3000 HXB2 check
+  reads: every tool unblocks all lambda fragments; wrongly unblocked Zymo / HXB2 reads: mm 0/0,
+  cn 0/1, mg_map 0/0, sp 25/21.
+
+The two readfish instances share MinKNOW's dorado server and the GPU (8 tool workers instead of
+4), so watch `wait_s`.
+
+- [ ] Update; X1: rebuild the changed HXB2 indices (cl, sp, mg, mm, rb, cn; rh and sg unchanged)
+  and check:
   ```bash
   conda activate selectiveseq_v2 && cd /home/grid/NASExperiments
   git pull
@@ -140,38 +155,10 @@ cn 776/135, sp 823/161, mg_map 894/197, mm 871/157 (before: cn 158/17, sp 679/11
       scripts/task_runner.sh -t build_experiment_indices 1-5,8
   scripts/check_tools.sh -t cn -t sp -t mg_map -t mm --sample data/check/hxb2.blow5
   ```
-  The kept/ejected counts should be close to the numbers above (this sample is basecalled live,
-  so a few reads differ). The build overwrites `tmp/hxb2/<tool>`; the collinearity index shrinks
-  from 4.3 GB to ~260 MB.
-- [ ] Note the library load: volume, ng and fmol (run 2: 12 µl, 804 ng, ~700–870 fmol, which
-  saturated capture; ~200–300 fmol suggested, see CLAUDE.md).
-- [ ] Start the MinKNOW run: bulk off, pod5 on, live basecalling off, default pore scans. Check
-  the dorado server (section 1).
-- [ ] In `tmux`, once reads come in:
-  ```bash
-  scripts/run_gridion.sh -t cn,sp,mg_map,mm -d X1 -n hxb2_tuned_arms
-  ```
-  Regions are interleaved in this order: channel c goes to cn, sp, mg_map, mm, control for
-  (c − 1) mod 5 = 0…4. `run_info.txt` should show commit `9fdc527` or later.
-- [ ] Check as in run 2: `channels.toml` shows the five regions, `wait_s` in each
-  `*_batches.tsv` stays well below a second, the dorado server stays up.
-- [ ] Note every intervention (reloads, flushes, readfish restarts) with clock time.
-
-### Two flow cells in parallel (as run on 2026-12-01)
-
-Both loaded with 200 fmol, both with cn, sp, mg_map, mm interleaved with a control:
-- **X1**: the HXB2 library, enrich HXB2_IN (everything above in this section).
-- **X2**: lambda phage DNA mixed with the Zymo mock community, **deplete lambda**:
-  `experiments/lambda.env` with the regions file `deplete_control` (any read that maps to the
-  lambda-only index is unblocked; unmapped reads get a second chunk, then are kept).
-  Checked on the dev server with simulated reads (1000 lambda, 2003 Zymo fragments, 6% errors)
-  and the 3000 HXB2 check reads: every tool unblocks all lambda fragments; wrongly unblocked
-  Zymo / HXB2 reads: mm 0/0, cn 0/1, mg_map 0/0, sp 25/21.
-
-The two readfish instances share MinKNOW's dorado server and the GPU (8 tool workers
-instead of 4), so watch `wait_s`.
-
-- [ ] X1: update, rebuild and check as above.
+  Expected kept / ejected (this sample is basecalled live, so ±10 reads): cn 776/1865,
+  sp 823/1839, mg_map 894/1803, mm 871/1843. Numbers near the old ones (mm 601/1905, sp
+  679/1890, mg_map 653/1890, cn 158/1983) mean the indices were not rebuilt. The build
+  overwrites `tmp/hxb2/<tool>`; the collinearity index shrinks from 4.3 GB to ~260 MB.
 - [ ] X2: lambda reference (J02459.1, header renamed so all tools report the same contig),
   indices (sp, mg, mm, cn) and check:
   ```bash
@@ -185,20 +172,25 @@ instead of 4), so watch `wait_s`.
   ```
   No check sample for lambda, so this checks import, index paths and `readfish validate`
   only. The indices go to `tmp/lambda/`.
-- [ ] Note per flow cell: position, flow cell ID, sample, load (volume, ng, fmol).
-- [ ] Start both MinKNOW runs (settings as above) and check the dorado server.
-- [ ] One tmux window per position. `--arm-threads 1` keeps 8 of the 16 cores free for
-  MinKNOW; mapping takes ≤0.03 ms per read, so one thread per tool is enough:
+- [ ] Note per flow cell: position, flow cell ID, sample, load (volume, ng, fmol). (Run 2: 12 µl,
+  804 ng, ~700–870 fmol, which saturated capture; see CLAUDE.md.)
+- [ ] Start both MinKNOW runs: bulk off, pod5 on, live basecalling off, default pore scans.
+  Check the dorado server (section 1).
+- [ ] Once reads come in, one `tmux` window per position. `--arm-threads 1` keeps 8 of the 16
+  cores free for MinKNOW; mapping takes ≤0.03 ms per read, so one thread per tool is enough:
   ```bash
   scripts/run_gridion.sh -t cn,sp,mg_map,mm -d X1 -n hxb2_tuned_X1_200fmol --arm-threads 1
   scripts/run_gridion.sh -t cn,sp,mg_map,mm -d X2 -e experiments/lambda.env -n lambda_zymo_deplete_X2_200fmol --arm-threads 1
   ```
-  Run directories: `runs/<timestamp>_arms_X1/` and `runs/<timestamp>_arms_X2/`. For X2,
-  `readfish validate` prints "targets on 1 contig … 100.00% of the genome" per tool region.
-- [ ] Check both as above. On X2 the tool regions should unblock roughly the lambda share of
-  reads and keep the rest (`*_readfish_<tool>.tsv`: `unblock` rows against `stop_receiving`).
-  If `wait_s` climbs well above 0.5 s on both positions, the shared server is the
-  bottleneck: note the time.
+  Run directories: `runs/<timestamp>_arms_X1/` and `runs/<timestamp>_arms_X2/`;
+  `run_info.txt` should show commit `0f3305e` or later. For X2, `readfish validate` prints
+  "targets on 1 contig … 100.00% of the genome" per tool region.
+- [ ] Check both as in run 2: `channels.toml` shows the five regions, `wait_s` in each
+  `*_batches.tsv` stays below ~0.5 s, the dorado server stays up. If `wait_s` climbs well above
+  0.5 s on both positions, the shared server is the bottleneck: note the time. On X2 the tool
+  regions should unblock roughly the lambda share of reads and keep the rest
+  (`*_readfish_<tool>.tsv`: `unblock` rows against `stop_receiving`).
+- [ ] Note every intervention (reloads, flushes, readfish restarts) with clock time and position.
 - [ ] Disk: readfish logs grow ~2–3 GB per position per day under `runs/`; `df -h /home /data`
   once a day.
 
