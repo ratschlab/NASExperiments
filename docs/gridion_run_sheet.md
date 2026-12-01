@@ -157,6 +157,27 @@ cn 776/135, sp 823/161, mg_map 894/197, mm 871/157 (before: cn 158/17, sp 679/11
   `*_batches.tsv` stays well below a second, the dorado server stays up.
 - [ ] Note every intervention (reloads, flushes, readfish restarts) with clock time.
 
+### Two flow cells at different loads (as run on 2026-12-01)
+
+Same tools on both, one readfish per position, e.g. X1 and X2. The two readfish instances share
+MinKNOW's dorado server and the GPU (8 tool workers instead of 4), so watch `wait_s`.
+
+- [ ] Update, rebuild and check once, as above.
+- [ ] Note per flow cell: position, flow cell ID, load (volume, ng, fmol).
+- [ ] Start both MinKNOW runs (settings as above) and check the dorado server.
+- [ ] One tmux window per position, started a few seconds apart (both render the same arms
+  config). `--arm-threads 1` keeps 8 of the 16 cores free for MinKNOW; mapping takes
+  ≤0.03 ms per read, so one thread per tool is enough:
+  ```bash
+  scripts/run_gridion.sh -t cn,sp,mg_map,mm -d X1 -n hxb2_tuned_X1_<fmol>fmol --arm-threads 1
+  scripts/run_gridion.sh -t cn,sp,mg_map,mm -d X2 -n hxb2_tuned_X2_<fmol>fmol --arm-threads 1
+  ```
+  Run directories: `runs/<timestamp>_arms_X1/` and `runs/<timestamp>_arms_X2/`.
+- [ ] Check both as above. If `wait_s` climbs well above 0.5 s on both positions, the shared
+  server is the bottleneck: note the time, it matters for comparing the loads.
+- [ ] Disk: readfish logs grow ~2–3 GB per position per day under `runs/`; `df -h /home /data`
+  once a day.
+
 ## 5. Copy back to the dev server
 
 - [ ] The three MinKNOW run directories (pod5, `channels.toml`, `pore_scan_data_*.csv`,
