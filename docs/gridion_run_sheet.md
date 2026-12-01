@@ -153,7 +153,7 @@ The two readfish instances share MinKNOW's dorado server and the GPU (8 tool wor
   git pull
   EXPERIMENT=$PWD/experiments/hxb2.env SITE=$PWD/sites/gridion.env \
       scripts/task_runner.sh -t build_experiment_indices 1-5,8
-  scripts/check_tools.sh -t cn -t sp -t mg_map -t mm --sample data/check/hxb2.blow5
+  scripts/check_tools.sh -e experiments/hxb2.env -t cn -t sp -t mg_map -t mm --sample data/check/hxb2.blow5
   ```
   Expected kept / ejected (this sample is basecalled live, so ±10 reads): cn 776/1865,
   sp 823/1839, mg_map 894/1803, mm 871/1843. Numbers near the old ones (mm 601/1905, sp
@@ -179,7 +179,7 @@ The two readfish instances share MinKNOW's dorado server and the GPU (8 tool wor
 - [ ] Once reads come in, one `tmux` window per position. `--arm-threads 1` keeps 8 of the 16
   cores free for MinKNOW; mapping takes ≤0.03 ms per read, so one thread per tool is enough:
   ```bash
-  scripts/run_gridion.sh -t cn,sp,mg_map,mm -d X1 -n hxb2_tuned_X1_200fmol --arm-threads 1
+  scripts/run_gridion.sh -t cn,sp,mg_map,mm -d X1 -e experiments/hxb2.env -n hxb2_tuned_X1_200fmol --arm-threads 1
   scripts/run_gridion.sh -t cn,sp,mg_map,mm -d X2 -e experiments/lambda.env -n lambda_zymo_deplete_X2_200fmol --arm-threads 1
   ```
   Run directories: `runs/<timestamp>_arms_X1/` and `runs/<timestamp>_arms_X2/`;
