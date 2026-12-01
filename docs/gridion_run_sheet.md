@@ -157,24 +157,48 @@ cn 776/135, sp 823/161, mg_map 894/197, mm 871/157 (before: cn 158/17, sp 679/11
   `*_batches.tsv` stays well below a second, the dorado server stays up.
 - [ ] Note every intervention (reloads, flushes, readfish restarts) with clock time.
 
-### Two flow cells at different loads (as run on 2026-12-01)
+### Two flow cells in parallel (as run on 2026-12-01)
 
-Same tools on both, one readfish per position, e.g. X1 and X2. The two readfish instances share
-MinKNOW's dorado server and the GPU (8 tool workers instead of 4), so watch `wait_s`.
+Both loaded with 200 fmol, both with cn, sp, mg_map, mm interleaved with a control:
+- **X1**: the HXB2 library, enrich HXB2_IN (everything above in this section).
+- **X2**: lambda phage DNA mixed with the Zymo mock community, **deplete lambda**:
+  `experiments/lambda.env` with the regions file `deplete_control` (any read that maps to the
+  lambda-only index is unblocked; unmapped reads get a second chunk, then are kept).
+  Checked on the dev server with simulated reads (1000 lambda, 2003 Zymo fragments, 6% errors)
+  and the 3000 HXB2 check reads: every tool unblocks all lambda fragments; wrongly unblocked
+  Zymo / HXB2 reads: mm 0/0, cn 0/1, mg_map 0/0, sp 25/21.
 
-- [ ] Update, rebuild and check once, as above.
-- [ ] Note per flow cell: position, flow cell ID, load (volume, ng, fmol).
-- [ ] Start both MinKNOW runs (settings as above) and check the dorado server.
-- [ ] One tmux window per position, started a few seconds apart (both render the same arms
-  config). `--arm-threads 1` keeps 8 of the 16 cores free for MinKNOW; mapping takes
-  ≤0.03 ms per read, so one thread per tool is enough:
+The two readfish instances share MinKNOW's dorado server and the GPU (8 tool workers
+instead of 4), so watch `wait_s`.
+
+- [ ] X1: update, rebuild and check as above.
+- [ ] X2: lambda reference (J02459.1, header renamed so all tools report the same contig),
+  indices (sp, mg, mm, cn) and check:
   ```bash
-  scripts/run_gridion.sh -t cn,sp,mg_map,mm -d X1 -n hxb2_tuned_X1_<fmol>fmol --arm-threads 1
-  scripts/run_gridion.sh -t cn,sp,mg_map,mm -d X2 -n hxb2_tuned_X2_<fmol>fmol --arm-threads 1
+  mkdir -p data/refs/lambda
+  curl -s "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=J02459.1&rettype=fasta&retmode=text" \
+      | sed '1s/.*/>lambda/' > data/refs/lambda/lambda.fasta
+  grep -v '>' data/refs/lambda/lambda.fasta | tr -d '\n' | wc -c     # 48502
+  EXPERIMENT=$PWD/experiments/lambda.env SITE=$PWD/sites/gridion.env \
+      scripts/task_runner.sh -t build_experiment_indices 2-4,8
+  scripts/check_tools.sh -e experiments/lambda.env -t cn -t sp -t mg_map -t mm
   ```
-  Run directories: `runs/<timestamp>_arms_X1/` and `runs/<timestamp>_arms_X2/`.
-- [ ] Check both as above. If `wait_s` climbs well above 0.5 s on both positions, the shared
-  server is the bottleneck: note the time, it matters for comparing the loads.
+  No check sample for lambda, so this checks import, index paths and `readfish validate`
+  only. The indices go to `tmp/lambda/`.
+- [ ] Note per flow cell: position, flow cell ID, sample, load (volume, ng, fmol).
+- [ ] Start both MinKNOW runs (settings as above) and check the dorado server.
+- [ ] One tmux window per position. `--arm-threads 1` keeps 8 of the 16 cores free for
+  MinKNOW; mapping takes ≤0.03 ms per read, so one thread per tool is enough:
+  ```bash
+  scripts/run_gridion.sh -t cn,sp,mg_map,mm -d X1 -n hxb2_tuned_X1_200fmol --arm-threads 1
+  scripts/run_gridion.sh -t cn,sp,mg_map,mm -d X2 -e experiments/lambda.env -n lambda_zymo_deplete_X2_200fmol --arm-threads 1
+  ```
+  Run directories: `runs/<timestamp>_arms_X1/` and `runs/<timestamp>_arms_X2/`. For X2,
+  `readfish validate` prints "targets on 1 contig … 100.00% of the genome" per tool region.
+- [ ] Check both as above. On X2 the tool regions should unblock roughly the lambda share of
+  reads and keep the rest (`*_readfish_<tool>.tsv`: `unblock` rows against `stop_receiving`).
+  If `wait_s` climbs well above 0.5 s on both positions, the shared server is the
+  bottleneck: note the time.
 - [ ] Disk: readfish logs grow ~2–3 GB per position per day under `runs/`; `df -h /home /data`
   once a day.
 
